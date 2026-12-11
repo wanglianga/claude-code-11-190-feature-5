@@ -16,10 +16,36 @@ export interface RequestRecord {
 export interface EventRecord {
   id: number;
   at: number;
-  kind: "lap" | "open" | "close" | "revisit" | "switch" | "rapid";
+  kind: "lap" | "open" | "close" | "revisit" | "switch" | "rapid" | "sign";
   detail: string;
   bytes: number;
   waitMs: number;
+}
+
+export interface FrameGap {
+  /** Adjacent live-frame interval, ms. */
+  gap: number;
+  at: number;
+  duringCard: boolean;
+}
+
+export interface CardMetric {
+  id: number;
+  serial: string;
+  model: string;
+  signAt: number;
+  readyAt: number;
+  readyMs: number;
+  /** Longest adjacent live-frame gap observed between signAt and readyAt. */
+  maxGapMs: number;
+  /** Longest adjacent narrative view-update gap between signAt and readyAt. */
+  maxViewGapMs: number;
+  /** Longest single synchronous build slice (the card's own main-thread block). */
+  maxSliceMs: number;
+  /** Whether the live view's pump identity changed during the signing. */
+  pumpSwitchedDuring: boolean;
+  pdfBytes: number;
+  queryBytes: number;
 }
 
 export interface StageRecord {
@@ -63,9 +89,18 @@ class Telemetry {
   stages: StageRecord[] = [];
   events: EventRecord[] = [];
   marks: Marks = { bootAt: performance.now() };
+  /** Rolling window of adjacent live-frame gaps (~last 600 frames). */
+  frameGaps: FrameGap[] = [];
+  /** Rolling window of adjacent narrative view-update gaps. */
+  viewUpdateGaps: FrameGap[] = [];
+  cardMetrics: CardMetric[] = [];
   private nextEvent = 1;
   private nextRequest = 1;
   private nextStage = 1;
+  private nextCard = 1;
+  private lastFrameAt: number | undefined;
+  private lastViewUpdateAt: number | undefined;
+  private cardWindow: { until: number } | undefined;
 
   subscribe(fn: () => void): () => void {
     listeners.add(fn);
@@ -131,6 +166,64 @@ class Telemetry {
     emit();
   }
 
+  /** Called from the live render loop once per presented frame. */
+  noteFrame(at = performance.now()) {
+    if (this.lastFrameAt !== undefined) {
+      const gap = at - this.lastFrameAt;
+      const duringCard = this.cardWindow !== undefined && at <= this.cardWindow.until;
+      this.frameGaps.push({ gap, at, duringCard });
+      if (this.frameGaps.length > 600) this.frameGaps.shift();
+    }
+    this.lastFrameAt = at;
+  }
+
+  /**
+   * Called whenever the narrative view state is emitted (controller.notify).
+   * The "adjacent update interval" the requirement cares about is the spacing of
+   * these view updates, which the card build must not stretch.
+   */
+  noteViewUpdate(at = performance.now()) {
+    if (this.lastViewUpdateAt !== undefined) {
+      const gap = at - this.lastViewUpdateAt;
+      const duringCard = this.cardWindow !== undefined && at <= this.cardWindow.until;
+      this.viewUpdateGaps.push({ gap, at, duringCard });
+      if (this.viewUpdateGaps.length > 600) this.viewUpdateGaps.shift();
+    }
+    this.lastViewUpdateAt = at;
+  }
+
+  beginCardSign() {
+    this.cardWindow = { until: Number.POSITIVE_INFINITY };
+  }
+
+  finishCardSign(detail: {
+    serial: string; model: string; signAt: number; readyAt: number; pdfBytes: number; queryBytes: number;
+    pumpSwitchedDuring: boolean; maxSliceMs: number;
+  }): CardMetric {
+    const since = this.frameGaps.filter((f) => f.at >= detail.signAt && f.at <= detail.readyAt);
+    const maxGapMs = since.reduce((m, f) => Math.max(m, f.gap), 0);
+    const viewSince = this.viewUpdateGaps.filter((f) => f.at >= detail.signAt && f.at <= detail.readyAt);
+    const maxViewGapMs = viewSince.reduce((m, f) => Math.max(m, f.gap), 0);
+    const metric: CardMetric = {
+      id: this.nextCard++,
+      serial: detail.serial,
+      model: detail.model,
+      signAt: detail.signAt,
+      readyAt: detail.readyAt,
+      readyMs: detail.readyAt - detail.signAt,
+      maxGapMs,
+      maxViewGapMs,
+      maxSliceMs: detail.maxSliceMs,
+      pumpSwitchedDuring: detail.pumpSwitchedDuring,
+      pdfBytes: detail.pdfBytes,
+      queryBytes: detail.queryBytes,
+    };
+    this.cardMetrics.push(metric);
+    if (this.cardWindow) this.cardWindow = { until: detail.readyAt };
+    emit();
+    return metric;
+  }
+
   recordStage(name: string, identity: { model: string; step: number; bladeCount: number; partNames: string[] },
     waitedBytes: number, fromCache: boolean, since?: number): StageRecord {
     const stage: StageRecord = {
@@ -184,6 +277,11 @@ class Telemetry {
       siblingHomeBytes: this.requests
         .filter((r) => r.purpose === "sibling" && r.status === "ok")
         .reduce((sum, r) => sum + r.bytes, 0),
+      maxFrameGap: this.frameGaps.reduce((m, f) => Math.max(m, f.gap), 0),
+      recentFrameGaps: this.frameGaps.slice(-240).map((f) => ({ gap: f.gap, at: f.at, duringCard: f.duringCard })),
+      maxViewUpdateGap: this.viewUpdateGaps.reduce((m, f) => Math.max(m, f.gap), 0),
+      viewUpdateGaps: this.viewUpdateGaps.slice(-300).map((f) => ({ gap: f.gap, at: f.at, duringCard: f.duringCard })),
+      cardMetrics: this.cardMetrics.map((c) => ({ ...c })),
     };
   }
 }

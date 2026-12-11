@@ -1,0 +1,123 @@
+/* Independent print entry: A4-landscape figure card. The on-screen sheet
+   mirrors the printed page so a reviewer sees exactly what prints.
+   Variables are scoped to .print-page so this file — which Vite merges into the
+   single CSS bundle — never overrides the kiosk's dark theme. */
+
+body.print-page {
+  --ink: #14202a;
+  --muted: #5c6c77;
+  --line: #b9c6ce;
+  --accent: #1f7a7a;
+  --paper: #ffffff;
+  font: 15px/1.5 "PingFang SC", "Noto Sans SC", "WenQuanYi Zen Hei", system-ui, sans-serif;
+  color: var(--ink);
+  background: #d9e0e4;
+  padding: 24px;
+  margin: 0;
+}
+body:not(.print-page) .no-print { display: revert; }
+
+.no-print { }
+.print-bar {
+  max-width: 1100px;
+  margin: 0 auto 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 16px;
+  background: #101c25;
+  color: #e9eef2;
+  border-radius: 12px;
+}
+.print-bar-main { display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; }
+.print-bar-main strong { letter-spacing: 0.06em; }
+#status { font-size: 12.5px; color: #9fb4c0; }
+#status[data-kind="ok"] { color: #7fd7c6; }
+#status[data-kind="err"] { color: #ff9b7a; }
+.back-link { color: #7fd7c6; text-decoration: none; font-size: 13px; }
+
+.print-wrap { max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+
+/* ---- the card sheet (A4 landscape proportions) ---- */
+.sheet {
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 6px;
+  box-shadow: 0 18px 50px rgba(10, 25, 35, 0.25);
+  padding: 30px 34px 24px;
+  width: 100%;
+  aspect-ratio: 297 / 210;
+  display: flex;
+  flex-direction: column;
+}
+.sheet:empty { min-height: 260px; }
+.card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.card-titles h1 { margin: 0; font-size: clamp(18px, 2.2vw, 26px); letter-spacing: 0.04em; }
+.card-titles p { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); }
+.card-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+
+.figures { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 14px 0 10px; min-height: 0; }
+.figures figure { margin: 0; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.figures img {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #0b1219;
+}
+.figures .missing { aspect-ratio: 3 / 2; border: 1px dashed var(--line); display: grid; place-items: center; color: var(--muted); border-radius: 4px; }
+figcaption { display: flex; flex-direction: column; gap: 2px; }
+figcaption b { font-size: 13px; letter-spacing: 0.02em; }
+figcaption span { font-size: 10.5px; color: var(--muted); }
+
+.card-foot { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); padding-top: 8px; font-size: 10px; color: var(--muted); }
+
+.actions-host .actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.actions button, .actions a {
+  font: inherit; font-size: 13px; text-decoration: none; cursor: pointer;
+  padding: 8px 16px; border-radius: 9px; border: 1px solid var(--accent); color: var(--accent); background: #fff;
+}
+.actions button { background: var(--accent); color: #fff; }
+.actions button:hover, .actions a:hover { filter: brightness(1.08); }
+
+.archive { background: #f4f7f8; border: 1px solid #c5d0d6; border-radius: 12px; padding: 16px 18px; }
+.archive h2 { margin: 0 0 4px; font-size: 15px; }
+.archive .muted { color: var(--muted); font-size: 12.5px; margin: 0 0 12px; }
+.archive-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.archive-rows a {
+  display: grid; grid-template-columns: 104px 1fr 1.3fr auto auto; gap: 12px; align-items: center;
+  padding: 8px 12px; border-radius: 8px; text-decoration: none; color: var(--ink);
+  background: #fff; border: 1px solid #d4dde1; font-size: 12.5px;
+}
+.archive-rows a:hover { border-color: var(--accent); }
+.archive-rows .serial { font-family: ui-monospace, monospace; font-weight: 600; }
+.archive-rows .mono { font-family: ui-monospace, monospace; color: var(--muted); }
+.archive-rows .first { color: var(--accent); font-weight: 600; }
+
+/* ---- print ---- */
+@page { size: A4 landscape; margin: 0; }
+
+@media print {
+  body.print-page { background: #fff; padding: 0; }
+  .no-print { display: none !important; }
+  .print-wrap { max-width: none; margin: 0; display: block; }
+  .sheet {
+    box-shadow: none; border-radius: 0; padding: 12mm 13mm 10mm;
+    width: 297mm; height: 210mm; aspect-ratio: auto;
+    page-break-after: avoid;
+  }
+  .figures { gap: 5mm; min-height: 0; flex: 1 1 auto; }
+  .figures figure { min-height: 0; }
+  .figures img {
+    border: 1px solid #9aa8b0;
+    width: 100%;
+    height: auto;
+    max-height: 118mm;
+    aspect-ratio: 400 / 267;
+    object-fit: contain;
+    background: #0b1219;
+  }
+  .card-foot { margin-top: auto; }
+}

@@ -91,7 +91,8 @@ export class Controller {
   private interaction = "静止";
   private running = false;
   private raf = 0;
-  private lastFrameAt = 0;
+  private lastSimAt = 0;
+  private simTimer = 0;
   private firstFrameSent = false;
   private meshes = new Map<string, MeshContainer>();
   private request: { kind: "step" | "pump"; targetModel: PumpId; targetStep: Step; guardWasOpen: boolean; startedAt: number; record?: RequestRecord } | undefined;
@@ -132,6 +133,7 @@ export class Controller {
   }
 
   notify() {
+    telemetry.noteViewUpdate();
     this.hooks.onSnapshot(this.snapshot());
   }
 
@@ -196,6 +198,57 @@ export class Controller {
     const buffer = await response.arrayBuffer();
     telemetry.finishRequest(record, buffer.byteLength);
     return buffer;
+  }
+
+  /** The renderer of the live kiosk view (used by the card capture to clone meshes). */
+  get liveRenderer(): Renderer | undefined {
+    return this.renderer;
+  }
+
+  /** Catalog accessor for the card service. */
+  exhibits(): Exhibit[] {
+    return this.catalog?.exhibits ?? [];
+  }
+
+  /** Whether the impeller fragment is resident (CPU or GPU) for `model`. */
+  hasDetail(model: PumpId): boolean {
+    return this.meshes.has(this.key(model, "detail"));
+  }
+
+  /** The current pump's container bytes if both halves are already resident. */
+  residentFragments(): { homeRaw: ArrayBuffer; detailRaw: ArrayBuffer } | undefined {
+    const model = this.current.model;
+    const home = this.meshes.get(this.key(model, "home"));
+    const detail = this.meshes.get(this.key(model, "detail"));
+    if (!home || !detail || !home.raw || !detail.raw) return undefined;
+    return { homeRaw: home.raw.slice(0), detailRaw: detail.raw.slice(0) };
+  }
+
+  /**
+   * Resolve a pump's home + impeller meshes for a card capture, downloading
+   * only what is not already resident. Runs independently of the live view:
+   * it never mutates `current`, `displayed`, or `request`, so a card being
+   * signed can be for a different pump and the kiosk keeps its own identity.
+   */
+  async loadForCard(model: PumpId): Promise<{ home: MeshContainer; detail: MeshContainer } | undefined> {
+    const exhibit = this.catalog?.exhibits.find((e) => e.id === model);
+    if (!exhibit) return undefined;
+    const home = this.meshes.get(this.key(model, "home")) ?? await this.fetchForCard(exhibit.assets.home, `${model}:home`);
+    const detail = this.meshes.get(this.key(model, "detail")) ?? await this.fetchForCard(exhibit.assets.detail, `${model}:detail`);
+    return { home, detail };
+  }
+
+  private async fetchForCard(url: string, key: string): Promise<MeshContainer> {
+    const record = telemetry.startRequest(key, url, "other");
+    try {
+      const buffer = await this.fetchMesh(url, record);
+      const mesh = parseMesh(buffer);
+      if (!this.meshes.has(key)) this.meshes.set(key, mesh);
+      return this.meshes.get(key)!;
+    } catch (error) {
+      telemetry.failRequest(record);
+      throw error;
+    }
   }
 
   /** Load the impeller fragment for `model` (at most once). */
@@ -497,18 +550,35 @@ export class Controller {
   private startLoop() {
     if (this.running || !this.renderer) return;
     this.running = true;
-    this.lastFrameAt = performance.now();
+    this.lastSimAt = performance.now();
     if (this.meshes.size) {
       const model = this.current.model;
       const home = this.meshes.get(this.key(model, "home"));
       if (home) this.renderer.upload({ home });
     }
+
+    // State/simulation tick: independent of the render cadence. The turntable
+    // and guard animation advance and notify the view on a steady timer, so the
+    // narrative view keeps updating within a bounded interval even if a draw
+    // stalls (software GL, a busy GPU process, or card generation). The rAF loop
+    // below only draws and never owns the simulation clock.
+    this.simTimer = window.setInterval(() => {
+      if (this.disposed) return;
+      const now = performance.now();
+      const dt = Math.min(0.08, Math.max(0, (now - this.lastSimAt) / 1000));
+      this.lastSimAt = now;
+      const before = this.simSignature();
+      this.stepSimulation(dt);
+      // Notify whenever the simulated state actually moved (guard easing, inertial
+      // spin, focus). addAngle() during inertia already notifies; this covers the
+      // guard/focus easing that the draw loop used to drive.
+      if (this.simSignature() !== before) this.notify();
+    }, 33);
+
     const tick = (now: number) => {
       if (this.disposed) { this.running = false; return; }
-      const dt = Math.min(0.05, Math.max(0, (now - this.lastFrameAt) / 1000));
-      this.lastFrameAt = now;
-      this.stepSimulation(dt);
       const drawn = this.renderer.draw(this.renderState());
+      if (drawn) telemetry.noteFrame(now);
       if (drawn && !this.firstFrameSent) {
         this.firstFrameSent = true;
         telemetry.markFirstFrame();
@@ -517,6 +587,10 @@ export class Controller {
       this.raf = requestAnimationFrame(tick);
     };
     this.raf = requestAnimationFrame(tick);
+  }
+
+  private simSignature(): string {
+    return `${this.angle.toFixed(3)}|${this.guardOpen.toFixed(3)}|${this.focus.toFixed(3)}|${this.current.model}|${this.current.step}`;
   }
 
   private renderState(): RenderState {
@@ -553,6 +627,7 @@ export class Controller {
     this.disposed = true;
     this.velocity = 0;
     if (this.raf) cancelAnimationFrame(this.raf);
+    if (this.simTimer) window.clearInterval(this.simTimer);
     this.running = false;
     for (const key of [...this.meshes.keys()]) this.meshes.delete(key);
   }

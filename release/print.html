@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <script type="application/json" id="exhibits-data">{"venue":"科技馆 · 工程展厅","title":"水泵拆装讲解台","subtitle":"同一外形，不同内部。先读说明，再转动模型，按顺序打开防护罩。","budget":{"firstViewBytes":65536,"detailBytes":49152,"firstLapBudgetBytes":262144},"exhibits":[{"id":"A","name":"A 型水泵","code":"P17","kind":"卧式单级离心泵","tagline":"直叶轮 · 6 片","intro":"A 型与 B 型来自同一系列，外形轮廓相近。A 型的护罩盖板上装一根横向握把，检修时整块向右移开；铭牌编号 P17。","features":["横向护罩握把","6 颗护罩螺栓","铭牌 P17","直叶轮 6 片"],"description":{"guard":"带横向握把的护罩","handle":"横向握把","bolts":"6 颗护罩螺栓","plate":"铭牌 P17"},"handle":"horizontal","bolts":6,"blade":{"count":6,"style":"straight","name":"直叶轮"},"steps":[{"id":0,"title":"整机","hint":"先看外观：护罩上的握把、铭牌 P17、护罩外圈的 6 颗螺栓。","parts":["护罩","横向握把","铭牌 P17","护罩螺栓 ×6"]},{"id":1,"title":"拆开护罩","hint":"护罩向右移开，露出叶轮与轴。护罩与握把属于 A 型。","parts":["移开的护罩","横向握把","叶轮","轴"]},{"id":2,"title":"查看叶轮","hint":"看图数叶片：A 型直叶轮共 6 片，沿半径笔直伸出。","parts":["直叶轮 · 6 片","轮毂","轴"]}],"assets":{"home":"assets/A-home.bin","detail":"assets/A-impeller.bin"}},{"id":"B","name":"B 型水泵","code":"P71","kind":"卧式单级离心泵","tagline":"弯叶轮 · 7 片","intro":"B 型与 A 型轮廓相近，护罩上改为竖直提环；铭牌编号 P71，护罩外圈有 8 颗螺栓，出口略高。","features":["竖直护罩提环","8 颗护罩螺栓","铭牌 P71","弯叶轮 7 片"],"description":{"guard":"带竖直提环的护罩","handle":"竖直提环","bolts":"8 颗护罩螺栓","plate":"铭牌 P71"},"handle":"vertical","bolts":8,"blade":{"count":7,"style":"curved","name":"弯叶轮"},"steps":[{"id":0,"title":"整机","hint":"先看外观：护罩上的竖直提环、铭牌 P71、护罩外圈的 8 颗螺栓。","parts":["护罩","竖直提环","铭牌 P71","护罩螺栓 ×8"]},{"id":1,"title":"拆开护罩","hint":"护罩向右移开，露出弯叶轮与轴。护罩与提环属于 B 型。","parts":["移开的护罩","竖直提环","叶轮","轴"]},{"id":2,"title":"查看叶轮","hint":"看图数叶片：B 型弯叶轮共 7 片，叶片向后弯曲。","parts":["弯叶轮 · 7 片","轮毂","轴"]}],"assets":{"home":"assets/B-home.bin","detail":"assets/B-impeller.bin"}}]}</script>
+
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="水泵拆装图卡打印入口：按签发时的水泵与步骤打印横排三幅图卡。" />
+    <title>图卡打印入口 · 科技馆工程展厅</title>
+    <link rel="icon" href="data:," />
+    <script type="module" crossorigin src="./assets/print-DWabhJZX.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/store--3cp5qAW.js">
+    <link rel="stylesheet" crossorigin href="./assets/style-ByhRw28t.css">
+  </head>
+  <body class="print-page">
+    <div class="print-bar no-print">
+      <div class="print-bar-main">
+        <strong>图卡打印入口</strong>
+        <span id="status" data-kind="idle">载入中…</span>
+      </div>
+      <a href="./index.html" class="back-link">返回讲解台</a>
+    </div>
+
+    <main class="print-wrap">
+      <section id="sheet" class="sheet" aria-label="图卡"></section>
+      <div id="actions" class="actions-host no-print"></div>
+
+      <section class="archive no-print" aria-label="已签发图卡">
+        <h2>已签发的图卡</h2>
+        <p class="muted">点任意一张即可重开；最早签发的一张也始终可以重开。</p>
+        <div id="archive-list"></div>
+      </section>
+    </main>
+
+  </body>
+</html>

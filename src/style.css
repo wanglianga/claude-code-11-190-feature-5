@@ -26,6 +26,7 @@ a { color: var(--accent); }
   grid-template-columns: minmax(0, 1.62fr) minmax(280px, 0.95fr);
   grid-template-areas:
     "machine side"
+    "cards cards"
     "panel panel";
   gap: clamp(12px, 2vw, 22px);
 }
@@ -291,6 +292,14 @@ a { color: var(--accent); }
 .event-log h3 { margin: 0 0 6px; font-size: 12px; letter-spacing: 0.1em; color: var(--muted); font-weight: 600; }
 .event-log ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 150px; overflow: auto; }
 .event-log li { display: flex; align-items: center; gap: 8px; font-size: 11.5px; padding: 4px 8px; border-radius: 8px; background: rgba(255,255,255,0.03); }
+
+.card-log h3 { margin: 0 0 6px; font-size: 12px; letter-spacing: 0.1em; color: var(--muted); font-weight: 600; }
+.card-metrics { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.card-metrics th { text-align: left; color: var(--muted); font-weight: 500; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.card-metrics td { padding: 4px 8px; border-bottom: 1px solid rgba(151, 172, 187, 0.1); }
+.card-metrics td.over { color: var(--warn); }
+.ev-sign { background: rgba(127, 215, 198, 0.2); color: var(--accent); }
+.ev { font-family: ui-monospace, monospace; font-size: 10.5px; padding: 1px 6px; border-radius: 5px; background: rgba(255,255,255,0.08); }
 .ev { font-size: 9.5px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
 .ev-lap { color: var(--accent); border-color: rgba(127,215,198,0.4); }
 .ev-open { color: var(--accent-2); border-color: rgba(255,200,106,0.4); }
@@ -304,7 +313,47 @@ a { color: var(--accent); }
 .fatal p { margin: 0; font-size: 13px; color: #f1c3c3; }
 
 @media (max-width: 900px) {
-  .kiosk { grid-template-columns: 1fr; grid-template-areas: "machine" "side" "panel"; }
+  .kiosk { grid-template-columns: 1fr; grid-template-areas: "machine" "side" "cards" "panel"; }
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .panel-cols { grid-template-columns: 1fr; }
 }
+
+/* ---- figure card desk ---- */
+.carddesk {
+  grid-area: cards;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: clamp(14px, 2vw, 20px);
+  background: linear-gradient(180deg, rgba(23, 43, 55, 0.9), rgba(12, 24, 33, 0.94));
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.carddesk-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.carddesk-head h2 { margin: 0; font-size: 15px; letter-spacing: 0.06em; }
+.carddesk-head .muted { font-size: 12px; }
+.carddesk-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.sign-btn {
+  padding: 9px 20px; border-radius: 10px; border: 1px solid var(--accent);
+  background: var(--accent); color: #06201d; font-weight: 600; letter-spacing: 0.04em;
+}
+.sign-btn:disabled { opacity: 0.55; cursor: progress; }
+.sign-btn:not(:disabled):hover { filter: brightness(1.06); }
+.sign-status { font-size: 12.5px; color: var(--accent); }
+.sign-status[data-phase="error"] { color: var(--warn); }
+.sign-error { margin: 0; font-size: 12.5px; color: var(--warn); }
+.carddesk-result { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 10px; background: rgba(8, 18, 26, 0.55); border: 1px solid var(--line); }
+.result-head { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.result-head b { font-family: ui-monospace, monospace; color: var(--accent-2); }
+.result-thumbs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; max-width: 560px; }
+.result-thumbs .mini { margin: 0; }
+.result-thumbs img { width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); background: #0b1219; }
+.result-thumbs figcaption { font-size: 11px; color: var(--muted); margin-top: 3px; }
+.result-actions { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; }
+.result-actions a { text-decoration: none; border-bottom: 1px solid rgba(127, 215, 198, 0.3); padding-bottom: 1px; }
+.carddesk-archive { display: flex; flex-direction: column; gap: 6px; }
+.archive-head { display: flex; gap: 16px; align-items: baseline; font-size: 12.5px; color: var(--muted); flex-wrap: wrap; }
+.archive-head a { font-size: 12.5px; }
+.archive-mini { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; }
+.archive-mini li { display: flex; gap: 8px; align-items: baseline; }
+.archive-mini a { font-family: ui-monospace, monospace; }

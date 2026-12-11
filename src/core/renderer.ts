@@ -13,6 +13,12 @@ export interface RenderResources {
   detail: MeshContainer;
 }
 
+export interface CameraSpec {
+  eye: [number, number, number];
+  target: [number, number, number];
+  fovY: number;
+}
+
 export interface RenderState {
   model: "A" | "B";
   step: Step;
@@ -21,6 +27,8 @@ export interface RenderState {
   presence: number; // 0..1 fade-in
   selectedPart?: number;
   focus: number; // 0..1
+  /** Optional explicit camera; the card capture uses a fixed framed shot. */
+  camera?: CameraSpec;
 }
 
 const VERT = `#version 300 es
@@ -183,6 +191,18 @@ function makeGpu(gl: WebGL2RenderingContext, mesh: MeshContainer): MeshGpu {
   return { vao, indexBuffer, parts };
 }
 
+export interface RendererOptions {
+  /**
+   * The live kiosk renderer disposes GPU buffers for any pump that is not the
+   * one on screen. The card renderer keeps them: the kiosk can switch pumps or
+   * keep rotating while a card is being drawn, and that must never force a
+   * second upload or disturb the visitor's view.
+   */
+  retainAll?: boolean;
+  /** The card renderer owns a fixed-size offscreen canvas. */
+  offscreen?: boolean;
+}
+
 export class Renderer {
   private gl: WebGL2RenderingContext;
   private program: WebGLProgram;
@@ -192,15 +212,19 @@ export class Renderer {
   private lost = false;
   private loseExt: WEBGL_lose_context | null = null;
   private resources: { home: MeshContainer; detail?: MeshContainer } | undefined;
+  private readonly options: RendererOptions;
 
-  constructor(public canvas: HTMLCanvasElement) {
+  constructor(public canvas: HTMLCanvasElement | OffscreenCanvas, options: RendererOptions = {}) {
+    this.options = options;
     const gl = canvas.getContext("webgl2", {
       antialias: true,
       alpha: false,
       depth: true,
-      preserveDrawingBuffer: false,
+      // Card captures read the back buffer via toDataURL right after draw();
+      // the live view never reads it, so only the offscreen instance pays this.
+      preserveDrawingBuffer: options.offscreen === true,
       powerPreference: "low-power",
-    });
+    }) as WebGL2RenderingContext | null;
     if (!gl) throw new Error("此设备不支持 WebGL2");
     this.gl = gl;
     this.program = this.buildProgram();
@@ -220,19 +244,22 @@ export class Renderer {
       gl.viewport(0, 0, canvas.width || 1, canvas.height || 1);
     } catch { /* ignore */ }
     this.loseExt = gl.getExtension("WEBGL_lose_context");
-    canvas.addEventListener("webglcontextlost", (event) => {
-      event.preventDefault();
-      this.lost = true;
-    });
-    canvas.addEventListener("webglcontextrestored", () => {
-      this.lost = false;
-      this.program = this.buildProgram();
-      // All GPU objects (VAOs, buffers, textures) were destroyed with the
-      // context; drop the cached handles so upload() recreates them from the
-      // CPU-resident mesh data.
-      this.meshes.clear();
-      if (this.resources) this.upload(this.resources);
-    });
+    // OffscreenCanvas in a worker is not an EventTarget for these DOM events.
+    if (typeof HTMLCanvasElement !== "undefined" && canvas instanceof HTMLCanvasElement) {
+      canvas.addEventListener("webglcontextlost", (event) => {
+        event.preventDefault();
+        this.lost = true;
+      });
+      canvas.addEventListener("webglcontextrestored", () => {
+        this.lost = false;
+        this.program = this.buildProgram();
+        // All GPU objects (VAOs, buffers, textures) were destroyed with the
+        // context; drop the cached handles so upload() recreates them from the
+        // CPU-resident mesh data.
+        this.meshes.clear();
+        if (this.resources) this.upload(this.resources);
+      });
+    }
   }
 
   private buildProgram(): WebGLProgram {
@@ -269,8 +296,10 @@ export class Renderer {
     if (resources.detail && !this.meshes.has(pump + ":detail")) {
       this.meshes.set(pump + ":detail", makeGpu(gl, resources.detail));
     }
-    for (const key of [...this.meshes.keys()]) {
-      if (!key.startsWith(pump + ":")) this.meshes.delete(key);
+    if (!this.options.retainAll) {
+      for (const key of [...this.meshes.keys()]) {
+        if (!key.startsWith(pump + ":")) this.meshes.delete(key);
+      }
     }
   }
 
@@ -278,17 +307,65 @@ export class Renderer {
     return this.meshes.has(model + ":home");
   }
 
+  /** Whether the impeller fragment for `model` is resident on the GPU. */
+  hasDetail(model: "A" | "B") {
+    return this.meshes.has(model + ":detail");
+  }
+
+  /** JPEG data URL of the last frame drawn (offscreen capture only). */
+  capture(type: "image/jpeg" | "image/png", quality = 0.86): string {
+    if (typeof HTMLCanvasElement !== "undefined" && this.canvas instanceof HTMLCanvasElement) {
+      return this.canvas.toDataURL(type, quality);
+    }
+    throw new Error("capture() 仅用于 DOM 画布；worker 内请用 captureBlob()");
+  }
+
+  /** JPEG blob of the last frame (worker OffscreenCanvas capture). */
+  async captureBlob(type: "image/jpeg" | "image/png", quality = 0.86): Promise<Blob> {
+    const canvas = this.canvas as OffscreenCanvas;
+    return canvas.convertToBlob({ type, quality });
+  }
+
+  /**
+   * Read the last frame's pixels (RGBA, bottom-up) — far cheaper than
+   * convertToBlob under software GL, where the canvas→JPEG path can take
+   * seconds. The caller flips rows and encodes on a 2D canvas.
+   */
+  readPixels(): { pixels: Uint8ClampedArray; width: number; height: number } {
+    const gl = this.gl;
+    const width = this.canvas.width;
+    const height = this.canvas.height;
+    const pixels = new Uint8ClampedArray(width * height * 4);
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    return { pixels, width, height };
+  }
+
+  /** Copy the GPU-resident fragments out for a separate renderer (card capture). */
+  download(): { home: MeshContainer; detail?: MeshContainer } | undefined {
+    return this.resources;
+  }
+
   frameCount() {
     return this.frames;
   }
 
-  private camera(focus: number) {
-    const eye = [0, 0.30 - 0.06 * focus, 3.30 - 0.85 * focus];
-    const target = [0, 0.02, 0.10];
+  private camera(focus: number, width?: number, height?: number, spec?: CameraSpec) {
+    const eye = spec ? [...spec.eye] : [0, 0.30 - 0.06 * focus, 3.30 - 0.85 * focus];
+    const target = spec ? [...spec.target] : [0, 0.02, 0.10];
     const view = lookAt(eye, target);
-    const aspect = Math.max(0.5, this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight));
-    const proj = perspective(0.70, aspect, 0.3, 12);
+    const dom = this.domCanvas;
+    const w = width ?? dom?.clientWidth ?? this.canvas.width;
+    const h = height ?? dom?.clientHeight ?? this.canvas.height;
+    const aspect = Math.max(0.5, w / Math.max(1, h));
+    const proj = perspective(spec?.fovY ?? 0.70, aspect, 0.3, 12);
     return { view, mvp: mul(proj, view), eye };
+  }
+
+  private get domCanvas(): HTMLCanvasElement | undefined {
+    // In a worker, HTMLCanvasElement is undefined; guard the instanceof.
+    return typeof HTMLCanvasElement !== "undefined" && this.canvas instanceof HTMLCanvasElement
+      ? this.canvas
+      : undefined;
   }
 
   /** Project the visible part anchors to CSS pixel space for hit testing. */
@@ -297,7 +374,9 @@ export class Renderer {
     const detail = this.meshes.get(state.model + ":detail");
     if (!home) return [];
     const { mvp } = this.camera(focus);
-    const bounds = this.canvas.getBoundingClientRect();
+    const dom = this.domCanvas;
+    if (!dom) return [];
+    const bounds = dom.getBoundingClientRect();
     const c = Math.cos(state.angle), s = Math.sin(state.angle);
     const out: { part: PartRecord; x: number; y: number; z: number; visible: boolean }[] = [];
     const gm = this.guardMatrix(state.guardOpen);
@@ -362,15 +441,38 @@ export class Renderer {
   }
 
   draw(state: RenderState): boolean {
+    // A fixed-size offscreen card canvas is drawn at its native size; the
+    // live kiosk canvas follows its CSS box × devicePixelRatio.
+    const offscreen = this.options.offscreen === true;
+    return this.render(state, offscreen ? this.canvas.width : undefined, offscreen ? this.canvas.height : undefined);
+  }
+
+  /** Render one frame at an explicit pixel size (used by the card capture). */
+  private render(state: RenderState, fixedWidth?: number, fixedHeight?: number): boolean {
     const gl = this.gl;
     if (this.lost || gl.isContextLost()) return false;
     const home = this.meshes.get(state.model + ":home");
     const detail = this.meshes.get(state.model + ":detail");
     if (!home) return false;
 
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const width = Math.max(1, Math.round(this.canvas.clientWidth * dpr));
-    const height = Math.max(1, Math.round(this.canvas.clientHeight * dpr));
+    const dpr = typeof window !== "undefined" ? Math.min(2, window.devicePixelRatio || 1) : 1;
+    const dom = this.domCanvas;
+    let width = fixedWidth ?? Math.max(1, Math.round((dom?.clientWidth ?? this.canvas.width) * dpr));
+    let height = fixedHeight ?? Math.max(1, Math.round((dom?.clientHeight ?? this.canvas.height) * dpr));
+    // Cap the live view's backing-store pixels. On fill-rate-limited renderers
+    // (software GL, weak kiosk GPUs) a full-resolution canvas makes each present
+    // block the main thread for hundreds of ms, starving the turntable updates.
+    // A ~500k-pixel cap keeps the 3D view smooth while still looking crisp
+    // behind the CSS-sized canvas.
+    if (!this.options.offscreen) {
+      const MAX_PIXELS = 480 * 300;
+      const px = width * height;
+      if (px > MAX_PIXELS) {
+        const k = Math.sqrt(MAX_PIXELS / px);
+        width = Math.max(1, Math.round(width * k));
+        height = Math.max(1, Math.round(height * k));
+      }
+    }
     if (this.canvas.width !== width || this.canvas.height !== height) {
       this.canvas.width = width;
       this.canvas.height = height;
@@ -379,7 +481,7 @@ export class Renderer {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
     const focus = Math.max(0, Math.min(1, state.focus));
-    const { mvp, eye } = this.camera(focus);
+    const { mvp, eye } = this.camera(focus, width, height, state.camera);
 
     gl.useProgram(this.program);
     gl.uniformMatrix4fv(this.u.uMVP, false, mvp);
@@ -431,7 +533,9 @@ export class Renderer {
     if (detail) drawMesh(detail, true);
 
     this.frames += 1;
-    (window as unknown as { __pumpFrames?: number }).__pumpFrames = this.frames;
+    if (typeof window !== "undefined") {
+      (window as unknown as { __pumpFrames?: number }).__pumpFrames = this.frames;
+    }
     return true;
   }
 }

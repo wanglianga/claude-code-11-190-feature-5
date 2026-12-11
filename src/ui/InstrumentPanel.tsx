@@ -107,7 +107,7 @@ export function InstrumentPanel({ view, exhibit, catalog, firstFrameMs }: Props)
 
       <div className="event-log">
         <h3>操作与实测记录</h3>
-        {snap.events.length === 0 && <p className="muted">转一圈、开罩、回看、换泵都会记录在这里。</p>}
+        {snap.events.length === 0 && <p className="muted">转一圈、开罩、回看、换泵、签发图卡都会记录在这里。</p>}
         <ol data-testid="event-list">
           {snap.events.map((e) => (
             <li key={e.id}>
@@ -118,6 +118,31 @@ export function InstrumentPanel({ view, exhibit, catalog, firstFrameMs }: Props)
             </li>
           ))}
         </ol>
+      </div>
+
+      <div className="card-log">
+        <h3>图卡签发实测</h3>
+        {snap.cardMetrics.length === 0 && <p className="muted">签发图卡后，这里显示每张卡的打开耗时、签发期间讲解画面更新间隔、以及签发时是否换泵。</p>}
+        {snap.cardMetrics.length > 0 && (
+          <table className="card-metrics" data-testid="card-metrics">
+            <thead>
+              <tr><th>编号</th><th>机型</th><th>成品可开</th><th>单次切片</th><th>画面更新间隔</th><th>签发期间换泵</th><th>PDF</th></tr>
+            </thead>
+            <tbody>
+              {snap.cardMetrics.map((m) => (
+                <tr key={m.id}>
+                  <td className="mono">{m.serial}</td>
+                  <td>{m.model} 型</td>
+                  <td className={`mono ${m.readyMs > 3000 ? "over" : ""}`}>{fmt(m.readyMs)}</td>
+                  <td className={`mono ${m.maxSliceMs > 300 ? "over" : ""}`}>{Math.round(m.maxSliceMs)} ms</td>
+                  <td className="mono">{Math.round(m.maxViewGapMs)} ms</td>
+                  <td>{m.pumpSwitchedDuring ? "是" : "否"}</td>
+                  <td className="mono">{(m.pdfBytes / KiB).toFixed(0)} KiB{m.queryBytes > 0 ? ` · 下载 ${(m.queryBytes / KiB).toFixed(0)} KiB` : " · 0 B"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
 
       <footer className="panel-foot">

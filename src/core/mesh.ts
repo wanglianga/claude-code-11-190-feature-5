@@ -23,6 +23,9 @@ export interface MeshContainer {
   vertexBytes: Uint8Array;
   indices: Uint16Array;
   bytes: number;
+  /** The original PMP3 bytes; a slice() of this is a transferable copy the
+   *  card worker can parse independently of the live renderer. */
+  raw: ArrayBuffer;
 }
 
 export const PART_NAMES: Record<number, string> = {
@@ -83,5 +86,6 @@ export function parseMesh(buffer: ArrayBuffer): MeshContainer {
     vertexBytes: new Uint8Array(buffer, vBase, totalVerts * 12),
     indices: new Uint16Array(buffer, iBase, totalIndices),
     bytes: buffer.byteLength,
+    raw: buffer,
   };
 }

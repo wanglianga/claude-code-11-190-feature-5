@@ -1,9 +1,11 @@
 FROM node:22-alpine AS build
 WORKDIR /app
+# Python + fonttools subset the CJK font embedded in each printable card PDF.
+RUN apk add --no-cache python3 py3-pip && pip install --no-cache-dir --break-system-packages fonttools
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
-RUN npm run bake && npm run build
+RUN npm run font && npm run bake && npm run build
 
 FROM node:22-alpine AS runtime
 WORKDIR /app

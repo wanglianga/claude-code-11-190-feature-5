@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="水泵拆装图卡打印入口：按签发时的水泵与步骤打印横排三幅图卡。" />
+    <title>图卡打印入口 · 科技馆工程展厅</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body class="print-page">
+    <div class="print-bar no-print">
+      <div class="print-bar-main">
+        <strong>图卡打印入口</strong>
+        <span id="status" data-kind="idle">载入中…</span>
+      </div>
+      <a href="./index.html" class="back-link">返回讲解台</a>
+    </div>
+
+    <main class="print-wrap">
+      <section id="sheet" class="sheet" aria-label="图卡"></section>
+      <div id="actions" class="actions-host no-print"></div>
+
+      <section class="archive no-print" aria-label="已签发图卡">
+        <h2>已签发的图卡</h2>
+        <p class="muted">点任意一张即可重开；最早签发的一张也始终可以重开。</p>
+        <div id="archive-list"></div>
+      </section>
+    </main>
+
+    <script type="module" src="/src/print/main.ts"></script>
+  </body>
+</html>

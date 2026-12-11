@@ -28,10 +28,19 @@ function inlineManifest(): Plugin {
 
 export default defineConfig({
   plugins: [react(), inlineManifest()],
+  worker: {
+    format: "es",
+  },
   build: {
     target: "es2022",
     cssCodeSplit: false,
     assetsInlineLimit: 2048,
     reportCompressedSize: true,
+    rollupOptions: {
+      input: {
+        main: path.resolve(__dirname, "index.html"),
+        print: path.resolve(__dirname, "print.html"),
+      },
+    },
   },
 });

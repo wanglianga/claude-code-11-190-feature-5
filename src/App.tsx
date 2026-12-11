@@ -3,7 +3,10 @@ import { Controller, type Catalog, type ViewSnapshot } from "./core/controller";
 import { telemetry } from "./core/telemetry";
 import { InstrumentPanel } from "./ui/InstrumentPanel";
 import { Guide } from "./ui/Guide";
+import { CardDesk } from "./ui/CardDesk";
 import { PART_NAMES } from "./core/mesh";
+import type { CardService } from "./cards/service";
+import { earliestCard, getCard, listCards } from "./cards/store";
 
 export interface TestApi {
   controller: Controller;
@@ -15,6 +18,10 @@ export interface TestApi {
   close(): void;
   step(n: number): void;
   pick(model: "A" | "B"): void;
+  signCard(): Promise<{ id: string; serial: string; model: string; readyMs: number }>;
+  archive(): Promise<{ id: string; serial: string; model: string }[]>;
+  earliest(): Promise<{ id: string; serial: string } | undefined>;
+  card(id: string): Promise<{ id: string; serial: string; model: string; pdfBytes: number } | undefined>;
 }
 
 declare global {
@@ -40,6 +47,7 @@ const stageLabel = (step: number) => ["整机外观", "打开护罩", "叶轮特
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const controllerRef = useRef<Controller | null>(null);
+  const cardServiceRef = useRef<CardService | undefined>(undefined);
   const [view, setView] = useState<ViewSnapshot>(EMPTY);
   const [catalog, setCatalog] = useState<Catalog>();
   const [firstFrameMs, setFirstFrameMs] = useState<number>();
@@ -78,6 +86,21 @@ export function App() {
       close: () => controller.closeGuard(),
       step: (n) => controller.setStep(n as 0 | 1 | 2),
       pick: (model) => controller.selectPump(model),
+      signCard: async () => {
+        const service = cardServiceRef.current;
+        if (!service) throw new Error("卡片服务未就绪");
+        const res = await service.sign(controller.snapshot());
+        return { id: res.record.id, serial: res.record.serial, model: res.record.model, readyMs: res.record.readyMs };
+      },
+      archive: async () => (await listCards()).map((c) => ({ id: c.id, serial: c.serial, model: c.model })),
+      earliest: async () => {
+        const card = await earliestCard();
+        return card ? { id: card.id, serial: card.serial } : undefined;
+      },
+      card: async (id) => {
+        const card = await getCard(id);
+        return card ? { id: card.id, serial: card.serial, model: card.model, pdfBytes: card.pdf.byteLength } : undefined;
+      },
     };
     return () => {
       unsub();
@@ -168,6 +191,8 @@ export function App() {
           </div>
         </aside>
       )}
+
+      <CardDesk controller={controllerRef.current ?? undefined} view={view} cardServiceRef={cardServiceRef} />
 
       {panelOpen && (
         <InstrumentPanel
